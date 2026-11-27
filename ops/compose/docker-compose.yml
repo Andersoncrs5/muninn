@@ -1,0 +1,56 @@
+name: muninn
+
+services:
+  source-db:
+    image: postgres:16-alpine
+    container_name: muninn-source-db
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+    environment:
+      POSTGRES_DB: ${SOURCE_DB}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SOURCE_ADMIN_PASSWORD}
+      # Lidos pelo script de init para criar o usuário e a publication
+      MUNINN_USER: ${SOURCE_USER}
+      MUNINN_PASSWORD: ${SOURCE_PASSWORD}
+      MUNINN_PUBLICATION: ${SOURCE_PUBLICATION}
+    ports:
+      - "${SOURCE_PORT}:5432"
+    volumes:
+      - source-data:/var/lib/postgresql/data
+      - ./postgres/source-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${SOURCE_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  sink-db:
+    image: postgres:16-alpine
+    container_name: muninn-sink-db
+    environment:
+      POSTGRES_DB: ${SINK_DB}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SINK_ADMIN_PASSWORD}
+      MUNINN_USER: ${SINK_USER}
+      MUNINN_PASSWORD: ${SINK_PASSWORD}
+    ports:
+      - "${SINK_PORT}:5432"
+    volumes:
+      - sink-data:/var/lib/postgresql/data
+      - ./postgres/sink-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${SINK_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  source-data:
+  sink-data:
