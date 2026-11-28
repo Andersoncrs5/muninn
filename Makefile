@@ -41,6 +41,10 @@ check: ## Verifica a configuração de replicação da origem
 	@$(COMPOSE) exec -T source-db psql -U postgres -d $(SOURCE_DB) -c "SELECT schemaname, tablename FROM pg_publication_tables ORDER BY 1, 2;"
 	@$(COMPOSE) exec -T source-db psql -U postgres -d $(SOURCE_DB) -c "SELECT rolname, rolreplication FROM pg_roles WHERE rolname = '$(SOURCE_USER)';"
 
+dev: ## Roda o app em dev mode com as variáveis do .env
+	./mvnw -q install -DskipTests
+	set -a && . ./$(ENV_FILE) && set +a && ./mvnw -pl modules/muninn-app quarkus:dev
+
 build: ## Build + testes unitários
 	./mvnw clean verify
 
