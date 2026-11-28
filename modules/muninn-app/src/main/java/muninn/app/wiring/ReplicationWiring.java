@@ -8,11 +8,7 @@ import jakarta.inject.Singleton;
 import muninn.app.config.SourceConfig;
 import muninn.core.pipeline.SourceConnection;
 import muninn.core.port.SourceInspectorPort;
-import muninn.replication.HexDumpLogger;
-import muninn.replication.PgSourceInspector;
-import muninn.replication.ReplicationConnectionFactory;
-import muninn.replication.ReplicationLoop;
-import muninn.replication.SlotManager;
+import muninn.replication.*;
 
 /** Liga as classes Java puro do replication à configuração e aos datasources do Quarkus. */
 @ApplicationScoped
@@ -40,8 +36,16 @@ public class ReplicationWiring {
 
     @Produces
     @Singleton
-    ReplicationLoop replicationLoop(ReplicationConnectionFactory connections, SlotManager slots) {
-        return new ReplicationLoop(connections, slots, new HexDumpLogger());
+    RawMessageHandler rawMessageHandler() {
+        return new HexDumpLogger();
+    }
+
+    @Produces
+    @Singleton
+    ReplicationLoop replicationLoop(ReplicationConnectionFactory connections,
+                                    SlotManager slots,
+                                    RawMessageHandler handler) {
+        return new ReplicationLoop(connections, slots, handler);
     }
 
     @Produces

@@ -83,3 +83,82 @@ Easily start your REST Web Services
 Monitor your application's health using SmallRye Health
 
 [Related guide section...](https://quarkus.io/guides/smallrye-health)
+
+## Phase 0 demo: raw bytes from the WAL
+
+**Requirements:** Docker with Compose v2.17+, JDK 25.
+
+```bash
+make env     # creates .env from .env.example
+make up      # source (wal_level=logical) + sink PostgreSQL
+make check   # wal_level, publication, replicator role
+make dev     # runs the app in Quarkus dev mode
+```
+
+On startup, Muninn creates the replication slot through the replication protocol (or reuses it)
+and starts streaming:
+
+```
+Slot 'muninn_slot' criado; consistent_point=0/1999A28, snapshot=00000003-00000002-1
+Streaming iniciado no slot 'muninn_slot' a partir de 0/1999A28
+```
+
+In another terminal, insert a row in the source:
+
+```bash
+make psql-source
+```
+
+```sql
+INSERT INTO shop.customers (name, email) VALUES ('Ana Lima', 'ana@example.com');
+```
+
+The app logs one hexdump per `pgoutput` message: `B` (Begin), `R` (Relation, only the first
+time the table appears in the session), `I` (Insert) and `C` (Commit):
+
+```
+lsn=0/199BE28 tipo=I (Insert) bytes=115
+00000000  49 00 00 40 04 4e 00 05  74 00 00 00 01 34 74 00  |I..@.N..t....4t.|
+00000010  00 00 08 41 6e 61 20 4c  69 6d 61 74 00 00 00 0f  |...Ana Limat....|
+...
+```
+
+Inspect the slot and the replication lag:
+
+```bash
+curl -s localhost:8080/admin/replication | jq
+```
+
+Example output (values vary):
+
+```json
+{
+  "currentWalLsn": "0/199C1E0",
+  "configuredSlot": "muninn_slot",
+  "configuredSlotExists": true,
+  "slots": [
+    {
+      "name": "muninn_slot",
+      "plugin": "pgoutput",
+      "type": "logical",
+      "database": "shop",
+      "active": true,
+      "restartLsn": "0/1999A28",
+      "confirmedFlushLsn": "0/1999A60",
+      "walStatus": "reserved",
+      "lagBytes": 1920,
+      "retainedWalBytes": 1976
+    }
+  ]
+}
+```
+
+- `lagBytes`: how far behind the connector is (`current - confirmed_flush_lsn`).
+- `retainedWalBytes`: how much WAL the slot prevents the source from recycling
+  (`current - restart_lsn`). This is the number that fills the source disk if the connector
+  stays down.
+
+> In phase 0 the connector does not report LSN feedback yet, so the slot does not advance and
+> every restart replays from the same position. This is resolved in phase 3.
+
+The same flow is verified automatically by `Phase0AcceptanceIT`.
