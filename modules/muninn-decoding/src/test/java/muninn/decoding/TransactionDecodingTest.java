@@ -189,12 +189,6 @@ class TransactionDecodingTest {
                     .hasMessageContaining("'?'")
                     .hasMessageContaining("payload de 0 bytes");
         }
-
-        @Test
-        void mensagensAindaNaoImplementadasSaoRejeitadas() {
-            assertThatThrownBy(() -> decoder.decode(WAL, PgWire.message().type('T').buffer()))
-                    .hasMessageContaining("ainda não suportada");
-        }
     }
 
     @Test

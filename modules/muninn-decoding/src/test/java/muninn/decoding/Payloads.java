@@ -15,6 +15,30 @@ final class Payloads {
     static final int TIMESTAMPTZ = 1184;
     static final int NUMERIC = 1700;
 
+    static final long CUSTOMERS_OID = 16_390L;
+
+    static ByteBuffer customersRelation() {
+        return relation(CUSTOMERS_OID, "shop", "customers", 'd',
+                Col.key("id", INT8),
+                Col.of("name", TEXT));
+    }
+
+    static ByteBuffer truncate(int options, long... oids) {
+        PgWire wire = PgWire.message().type('T').int32(oids.length).int8(options);
+        for (long oid : oids) {
+            wire.int32((int) oid);
+        }
+        return wire.buffer();
+    }
+
+    static ByteBuffer origin(long originCommitLsn, String name) {
+        return PgWire.message().type('O').int64(originCommitLsn).cstring(name).buffer();
+    }
+
+    static ByteBuffer type(int oid, String namespace, String name) {
+        return PgWire.message().type('Y').int32(oid).cstring(namespace).cstring(name).buffer();
+    }
+
     /** TupleData montado coluna a coluna. */
     static final class Tuple {
 

@@ -1,5 +1,6 @@
 package muninn.decoding;
 
+import muninn.core.change.ChangeEvent;
 import muninn.core.change.ChangeEvent.Delete;
 import muninn.core.change.ChangeEvent.Insert;
 import muninn.core.change.ChangeEvent.Update;
@@ -8,6 +9,7 @@ import muninn.core.change.Row;
 import muninn.core.schema.ColumnDef;
 import muninn.core.schema.RelationSchema;
 import muninn.core.value.ColumnValue;
+import muninn.core.change.ChangeEvent.Truncate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +18,36 @@ import java.util.function.LongFunction;
 final class RowMessages {
 
     private RowMessages() {
+    }
+
+    private static final int TRUNCATE_CASCADE = 1;
+    private static final int TRUNCATE_RESTART_IDENTITY = 2;
+
+    static Truncate readTruncate(MessageReader reader, LongFunction<RelationSchema> relations) {
+        int countOffset = reader.offset();
+        int count = reader.readInt32();
+        if (count <= 0) {
+            throw new MalformedMessageException(countOffset, "Truncate com " + count + " relações");
+        }
+
+        int optionsOffset = reader.offset();
+        byte options = reader.readByte();
+        if ((options & ~(TRUNCATE_CASCADE | TRUNCATE_RESTART_IDENTITY)) != 0) {
+            throw new MalformedMessageException(optionsOffset, "opções de Truncate desconhecidas: " + options);
+        }
+
+        if ((long) count * Integer.BYTES > reader.remaining()) {
+            throw new MalformedMessageException(countOffset, "Truncate declara " + count
+                    + " relações, mas só restam " + reader.remaining() + " bytes");
+        }
+
+        List<RelationSchema> truncated = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            truncated.add(relations.apply(reader.readUnsignedInt32()));
+        }
+        return new Truncate(truncated,
+                (options & TRUNCATE_CASCADE) != 0,
+                (options & TRUNCATE_RESTART_IDENTITY) != 0);
     }
 
     static Insert readInsert(MessageReader reader, LongFunction<RelationSchema> relations) {

@@ -5,8 +5,12 @@ import muninn.core.change.ChangeEvent.Begin;
 import muninn.core.change.ChangeEvent.Commit;
 import muninn.core.lsn.Lsn;
 import muninn.core.schema.RelationSchema;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -22,9 +26,12 @@ import java.util.Optional;
 public final class PgOutputDecoder {
 
     private static final char UNKNOWN = '?';
+    private static final Logger log = LoggerFactory.getLogger(PgOutputDecoder.class);
     private final RelationCache relations = new RelationCache();
+    private final Map<Integer, String> typeNames = new HashMap<>();
 
     private Begin openTransaction;
+
 
     public Optional<ChangeEvent> decode(Lsn walLsn, ByteBuffer payload) {
         Objects.requireNonNull(walLsn, "walLsn");
@@ -52,6 +59,7 @@ public final class PgOutputDecoder {
     public void reset() {
         openTransaction = null;
         relations.clear();
+        typeNames.clear();
     }
 
     public Optional<RelationSchema> relation(long relationId) {
@@ -104,8 +112,26 @@ public final class PgOutputDecoder {
                 yield Optional.of(delete);
             }
 
-            case TYPE, ORIGIN, TRUNCATE ->
-                    throw new DecodingException(code, walLsn, "mensagem ainda não suportada pelo decoder", null);
+            case TRUNCATE -> {
+                requireTransaction(code, walLsn);
+                var truncate = RowMessages.readTruncate(reader, id -> requireRelation(id, code, walLsn));
+                reader.expectEnd();
+                yield Optional.of(truncate);
+            }
+            case ORIGIN -> {
+                requireTransaction(code, walLsn);
+                var origin = MetadataMessages.readOrigin(reader);
+                reader.expectEnd();
+                log.debug("Transação da xid {} veio da origem '{}' (commit remoto em {})",
+                        openTransaction.xid(), origin.name(), origin.originCommitLsn());
+                yield Optional.empty();
+            }
+            case TYPE -> {
+                var typea = MetadataMessages.readType(reader);
+                reader.expectEnd();
+                typeNames.put(typea.oid(), typea.qualifiedName());
+                yield Optional.empty();
+            }
         };
     }
 
@@ -142,5 +168,9 @@ public final class PgOutputDecoder {
     private RelationSchema requireRelation(long relationId, char code, Lsn walLsn) {
         return relations.get(relationId).orElseThrow(() -> new DecodingException(code, walLsn,
                 "relação oid " + relationId + " sem mensagem Relation anterior neste stream", null));
+    }
+
+    public Optional<String> typeName(int typeOid) {
+        return Optional.ofNullable(typeNames.get(typeOid));
     }
 }
