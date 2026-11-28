@@ -10,6 +10,8 @@ import org.slf4j.LoggerFactory;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
 import java.util.Objects;
 import java.util.Properties;
 
@@ -37,11 +39,32 @@ public final class ReplicationConnectionFactory {
 
         log.info("Abrindo conexão de replicação: {}", source);
         Connection conn = DriverManager.getConnection(source.jdbcUrl(), props);
-        conn.unwrap(PGConnection.class);
-        return conn;
+        try {
+            conn.unwrap(PGConnection.class);
+            pinSessionSettings(conn);
+            return conn;
+        } catch (SQLException | RuntimeException e) {
+            conn.close();
+            throw e;
+        }
+    }
+
+    private static void pinSessionSettings(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            for (String sql : SESSION_SETTINGS) {
+                st.execute(sql);
+            }
+        }
     }
 
     public SourceConnection source() {
         return source;
     }
+
+    private static final List<String> SESSION_SETTINGS = List.of(
+            "SET TimeZone = 'UTC'",
+            "SET DateStyle = 'ISO, MDY'",
+            "SET IntervalStyle = 'postgres'",
+            "SET bytea_output = 'hex'",
+            "SET extra_float_digits = 1");
 }
