@@ -84,6 +84,7 @@ broker in between. The module layout keeps that seam explicit so the cut is mech
 | `muninn-admin` | Quarkus | Admin REST endpoints and health checks | 🚧 phase 0 |
 | `muninn-app` | Quarkus | Configuration, wiring, bootstrap. Only module with the Quarkus plugin | 🚧 phase 0 |
 | `muninn-testkit` | test support | Testcontainers setup, Toxiproxy, `test_decoding` oracle, generators, sink contract tests | ✅ containers · 📋 rest |
+| `muninn-decoding` | pgoutput protocol decoder: bytes in, domain events out. Depends only on `muninn-core`; no driver, no framework. |
 
 ### Dependency rules
 

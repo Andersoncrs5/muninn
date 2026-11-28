@@ -191,6 +191,15 @@ flags as the local environment.
 
 ---
 
+### Old row image
+
+`OldImage` is a sealed type with three cases, because pgoutput sends the old row in three
+distinct ways: nothing (`None`: UPDATE under `REPLICA IDENTITY DEFAULT` that kept the key),
+key only (`Key`, tuple `K`: non-key columns arrive as NULL meaning *not sent*, so `Key.get`
+rejects them), or the full row (`Full`, tuple `O`: `REPLICA IDENTITY FULL`).
+
+---
+
 ## Documentation
 
 | Document | Content |
