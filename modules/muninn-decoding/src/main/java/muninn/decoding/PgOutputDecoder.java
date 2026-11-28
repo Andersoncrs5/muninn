@@ -85,7 +85,26 @@ public final class PgOutputDecoder {
                 relations.put(schema);
                 yield Optional.empty();
             }
-            case TYPE, ORIGIN, INSERT, UPDATE, DELETE, TRUNCATE ->
+            case INSERT -> {
+                requireTransaction(code, walLsn);
+                var insert = RowMessages.readInsert(reader, id -> requireRelation(id, code, walLsn));
+                reader.expectEnd();
+                yield Optional.of(insert);
+            }
+            case UPDATE -> {
+                requireTransaction(code, walLsn);
+                var update = RowMessages.readUpdate(reader, id -> requireRelation(id, code, walLsn));
+                reader.expectEnd();
+                yield Optional.of(update);
+            }
+            case DELETE -> {
+                requireTransaction(code, walLsn);
+                var delete = RowMessages.readDelete(reader, id -> requireRelation(id, code, walLsn));
+                reader.expectEnd();
+                yield Optional.of(delete);
+            }
+
+            case TYPE, ORIGIN, TRUNCATE ->
                     throw new DecodingException(code, walLsn, "mensagem ainda não suportada pelo decoder", null);
         };
     }
@@ -111,5 +130,17 @@ public final class PgOutputDecoder {
         }
         openTransaction = null;
         return commit;
+    }
+
+    private void requireTransaction(char code, Lsn walLsn) {
+        if (openTransaction == null) {
+            throw new DecodingException(code, walLsn,
+                    "mudança de linha fora de transação: não haveria commit_lsn para confirmá-la", null);
+        }
+    }
+
+    private RelationSchema requireRelation(long relationId, char code, Lsn walLsn) {
+        return relations.get(relationId).orElseThrow(() -> new DecodingException(code, walLsn,
+                "relação oid " + relationId + " sem mensagem Relation anterior neste stream", null));
     }
 }

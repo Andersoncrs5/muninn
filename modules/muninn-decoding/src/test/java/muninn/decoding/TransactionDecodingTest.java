@@ -192,7 +192,7 @@ class TransactionDecodingTest {
 
         @Test
         void mensagensAindaNaoImplementadasSaoRejeitadas() {
-            assertThatThrownBy(() -> decoder.decode(WAL, PgWire.message().type('I').buffer()))
+            assertThatThrownBy(() -> decoder.decode(WAL, PgWire.message().type('T').buffer()))
                     .hasMessageContaining("ainda não suportada");
         }
     }

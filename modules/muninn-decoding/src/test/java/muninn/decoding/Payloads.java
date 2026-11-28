@@ -1,6 +1,10 @@
 package muninn.decoding;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 final class Payloads {
 
@@ -10,6 +14,77 @@ final class Payloads {
     static final int TEXT = 25;
     static final int TIMESTAMPTZ = 1184;
     static final int NUMERIC = 1700;
+
+    /** TupleData montado coluna a coluna. */
+    static final class Tuple {
+
+        private final List<Consumer<PgWire>> values = new ArrayList<>();
+
+        static Tuple of() {
+            return new Tuple();
+        }
+
+        Tuple text(String value) {
+            byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+            values.add(wire -> wire.type('t').int32(bytes.length).raw(bytes));
+            return this;
+        }
+
+        Tuple nul() {
+            values.add(wire -> wire.type('n'));
+            return this;
+        }
+
+        Tuple toast() {
+            values.add(wire -> wire.type('u'));
+            return this;
+        }
+
+        Tuple kind(char kind) {
+            values.add(wire -> wire.type(kind));
+            return this;
+        }
+
+        void writeTo(PgWire wire) {
+            wire.int16(values.size());
+            values.forEach(value -> value.accept(wire));
+        }
+    }
+
+    static Tuple order(long id, String status) {
+        return Tuple.of().text(Long.toString(id)).text("1").text(status).text("2026-11-28 13:00:00+00");
+    }
+
+    /** Imagem 'K': só a chave tem valor. */
+    static Tuple orderKey(long id) {
+        return Tuple.of().text(Long.toString(id)).nul().nul().nul();
+    }
+
+    static ByteBuffer insert(long oid, Tuple newTuple) {
+        PgWire wire = PgWire.message().type('I').int32((int) oid).type('N');
+        newTuple.writeTo(wire);
+        return wire.buffer();
+    }
+
+    static ByteBuffer update(long oid, Tuple newTuple) {
+        PgWire wire = PgWire.message().type('U').int32((int) oid).type('N');
+        newTuple.writeTo(wire);
+        return wire.buffer();
+    }
+
+    static ByteBuffer update(long oid, char oldKind, Tuple oldTuple, Tuple newTuple) {
+        PgWire wire = PgWire.message().type('U').int32((int) oid).type(oldKind);
+        oldTuple.writeTo(wire);
+        wire.type('N');
+        newTuple.writeTo(wire);
+        return wire.buffer();
+    }
+
+    static ByteBuffer delete(long oid, char oldKind, Tuple oldTuple) {
+        PgWire wire = PgWire.message().type('D').int32((int) oid).type(oldKind);
+        oldTuple.writeTo(wire);
+        return wire.buffer();
+    }
 
     private Payloads() {
     }
