@@ -1,0 +1,99 @@
+package muninn.decoding;
+
+import muninn.core.change.ChangeEvent;
+import muninn.core.change.ChangeEvent.Begin;
+import muninn.core.change.ChangeEvent.Commit;
+import muninn.core.lsn.Lsn;
+
+import java.nio.ByteBuffer;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Decodes pgoutput messages (v1 protocol) into {@link ChangeEvent}.
+ * <p>
+     * STATEFUL: tracks the open transaction (and, from F1.4 onwards, the relationship cache).
+     * One instance per stream (ADR 0008); not thread-safe. On reconnection, call {@link #reset()}:
+     * Postgres resends entire transactions from Begin.
+ * <p>
+ * Returns {@link Optional#empty()} for metadata messages that did not see an event.
+ */
+public final class PgOutputDecoder {
+
+    private static final char UNKNOWN = '?';
+
+    private Begin openTransaction;
+
+    public Optional<ChangeEvent> decode(Lsn walLsn, ByteBuffer payload) {
+        Objects.requireNonNull(walLsn, "walLsn");
+        Objects.requireNonNull(payload, "payload");
+
+        MessageReader reader = MessageReader.of(payload);
+        char code = UNKNOWN;
+        try {
+            code = reader.readType();
+            return dispatch(code, walLsn, reader);
+        } catch (MalformedMessageException e) {
+            throw new DecodingException(code, walLsn,
+                    e.getMessage() + " (payload de " + payload.remaining() + " bytes)", e);
+        }
+    }
+
+    public boolean inTransaction() {
+        return openTransaction != null;
+    }
+
+    public Optional<Begin> openTransaction() {
+        return Optional.ofNullable(openTransaction);
+    }
+
+    /** Descarta o estado do stream anterior. Chamar ao reconectar. */
+    public void reset() {
+        openTransaction = null;
+    }
+
+    // ---------------------------------------------------------------- internos
+
+    private Optional<ChangeEvent> dispatch(char code, Lsn walLsn, MessageReader reader) {
+        MessageType type = MessageType.fromCode(code)
+                .orElseThrow(() -> new DecodingException(code, walLsn, "tipo de mensagem desconhecido", null));
+
+        return switch (type) {
+            case BEGIN -> {
+                Begin begin = TransactionMessages.readBegin(reader);
+                reader.expectEnd();
+                yield Optional.of(open(begin, walLsn));
+            }
+            case COMMIT -> {
+                Commit commit = TransactionMessages.readCommit(reader);
+                reader.expectEnd();
+                yield Optional.of(close(commit, walLsn));
+            }
+            case RELATION, TYPE, ORIGIN, INSERT, UPDATE, DELETE, TRUNCATE ->
+                    throw new DecodingException(code, walLsn, "mensagem ainda não suportada pelo decoder", null);
+        };
+    }
+
+    private Begin open(Begin begin, Lsn walLsn) {
+        if (openTransaction != null) {
+            throw new DecodingException(MessageType.BEGIN.code(), walLsn,
+                    "Begin da xid " + begin.xid() + " com a xid " + openTransaction.xid() + " ainda aberta", null);
+        }
+        openTransaction = begin;
+        return begin;
+    }
+
+    private Commit close(Commit commit, Lsn walLsn) {
+        if (openTransaction == null) {
+            throw new DecodingException(MessageType.COMMIT.code(), walLsn,
+                    "Commit em " + commit.commitLsn() + " sem Begin", null);
+        }
+        if (!commit.commitLsn().equals(openTransaction.finalLsn())) {
+            throw new DecodingException(MessageType.COMMIT.code(), walLsn,
+                    "commit_lsn " + commit.commitLsn() + " difere do final_lsn " + openTransaction.finalLsn()
+                            + " do Begin da xid " + openTransaction.xid(), null);
+        }
+        openTransaction = null;
+        return commit;
+    }
+}
