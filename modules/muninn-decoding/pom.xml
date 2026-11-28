@@ -18,6 +18,12 @@
     <dependencies>
         <dependency>
             <groupId>muninn</groupId>
+            <artifactId>muninn-testkit</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>muninn</groupId>
             <artifactId>muninn-core</artifactId>
         </dependency>
 

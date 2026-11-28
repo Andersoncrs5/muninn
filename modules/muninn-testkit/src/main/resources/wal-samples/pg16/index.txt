@@ -1,0 +1,14 @@
+# Gerado por WalSampleCaptureIT. Não editar à mão.
+insert-single
+multi-table-transaction
+two-transactions-same-table
+update-keeping-key
+update-changing-key
+delete
+rollback-then-commit
+null-empty-utf8
+value-types
+toast-unchanged
+truncate-cascade
+enum-type
+add-column

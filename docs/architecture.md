@@ -374,3 +374,4 @@ muninn/
 | [0007](adr/0007-snapshot-bloqueante-vs-incremental.md) | Blocking vs. incremental snapshot | 📋 phase 4 |
 | [0008](adr/0008-config-estatica-vs-plano-de-controle.md) | Static configuration (v1) vs. control plane (v2) | Accepted |
 | [0009](adr/0009-representacao-dos-valores.md) | Column values as raw text with on-demand typed conversion; session output settings pinned | Accepted |
+| [0010](adr/0010-wal-samples.md) | Captured WAL samples as test fixtures | Accepted |

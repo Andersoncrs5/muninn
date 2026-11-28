@@ -1,0 +1,13 @@
+# scenario: enum-type
+# description: Coluna de tipo do usuário: mensagem Type antes da Relation
+# postgres: 16.14
+# captured: 2026-11-28T16:51:48Z
+# stream: pgoutput proto_version=1; session settings per ADR 0009
+# sql: BEGIN
+# sql: INSERT INTO lab.tagged (id, mood) VALUES (1, 'happy')
+# sql: COMMIT
+0/19E80C0    B 4200000000019e81a800030457c2dbbded00000314
+0/0          Y 590000404d6c6162006d6f6f6400
+0/0          R 52000040586c616200746167676564006400020169640000000014ffffffff006d6f6f64000000404dffffffff
+0/19E80C0    I 49000040584e000274000000013174000000056861707079
+0/19E81D8    C 430000000000019e81a800000000019e81d800030457c2dbbded
