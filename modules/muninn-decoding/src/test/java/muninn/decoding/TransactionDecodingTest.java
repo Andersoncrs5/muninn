@@ -190,10 +190,9 @@ class TransactionDecodingTest {
                     .hasMessageContaining("payload de 0 bytes");
         }
 
-        /** Temporário: some quando F1.4–F1.6 implementarem estes tipos. */
         @Test
         void mensagensAindaNaoImplementadasSaoRejeitadas() {
-            assertThatThrownBy(() -> decoder.decode(WAL, PgWire.message().type('R').buffer()))
+            assertThatThrownBy(() -> decoder.decode(WAL, PgWire.message().type('I').buffer()))
                     .hasMessageContaining("ainda não suportada");
         }
     }

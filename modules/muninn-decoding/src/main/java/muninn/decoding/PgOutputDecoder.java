@@ -4,6 +4,7 @@ import muninn.core.change.ChangeEvent;
 import muninn.core.change.ChangeEvent.Begin;
 import muninn.core.change.ChangeEvent.Commit;
 import muninn.core.lsn.Lsn;
+import muninn.core.schema.RelationSchema;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
@@ -21,6 +22,7 @@ import java.util.Optional;
 public final class PgOutputDecoder {
 
     private static final char UNKNOWN = '?';
+    private final RelationCache relations = new RelationCache();
 
     private Begin openTransaction;
 
@@ -33,7 +35,7 @@ public final class PgOutputDecoder {
         try {
             code = reader.readType();
             return dispatch(code, walLsn, reader);
-        } catch (MalformedMessageException e) {
+        } catch (MalformedMessageException | IllegalArgumentException e) {
             throw new DecodingException(code, walLsn,
                     e.getMessage() + " (payload de " + payload.remaining() + " bytes)", e);
         }
@@ -47,9 +49,17 @@ public final class PgOutputDecoder {
         return Optional.ofNullable(openTransaction);
     }
 
-    /** Descarta o estado do stream anterior. Chamar ao reconectar. */
     public void reset() {
         openTransaction = null;
+        relations.clear();
+    }
+
+    public Optional<RelationSchema> relation(long relationId) {
+        return relations.get(relationId);
+    }
+
+    public int knownRelations() {
+        return relations.size();
     }
 
     // ---------------------------------------------------------------- internos
@@ -69,7 +79,13 @@ public final class PgOutputDecoder {
                 reader.expectEnd();
                 yield Optional.of(close(commit, walLsn));
             }
-            case RELATION, TYPE, ORIGIN, INSERT, UPDATE, DELETE, TRUNCATE ->
+            case RELATION -> {
+                RelationSchema schema = RelationMessages.readRelation(reader);
+                reader.expectEnd();
+                relations.put(schema);
+                yield Optional.empty();
+            }
+            case TYPE, ORIGIN, INSERT, UPDATE, DELETE, TRUNCATE ->
                     throw new DecodingException(code, walLsn, "mensagem ainda não suportada pelo decoder", null);
         };
     }
