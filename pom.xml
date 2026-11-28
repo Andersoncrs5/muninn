@@ -10,6 +10,7 @@
 
     <modules>
         <module>modules/muninn-core</module>
+        <module>modules/muninn-decoding</module>
         <module>modules/muninn-replication</module>
         <module>modules/muninn-admin</module>
         <module>modules/muninn-testkit</module>
@@ -81,6 +82,11 @@
             <dependency>
                 <groupId>muninn</groupId>
                 <artifactId>muninn-testkit</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>muninn</groupId>
+                <artifactId>muninn-decoding</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
