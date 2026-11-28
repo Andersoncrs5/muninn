@@ -1,5 +1,7 @@
 # Muninn
 
+[![CI](https://github.com/andersoncrs5/muninn/actions/workflows/ci.yml/badge.svg)](https://github.com/andersoncrs5/muninn/actions/workflows/ci.yml)
+
 > In Norse mythology, Muninn ("memory") is one of Odin's two ravens. Every day it flies across the
 > world and returns to tell him what happened.
 

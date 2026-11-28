@@ -1,25 +1,78 @@
-## A basic GitHub Actions workflow for your Quarkus application.
-
-name: CI build
+name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main, development]
   pull_request:
-    branches: [ main ]
+
+# Um novo push no mesmo branch cancela a execução anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_ARGS: -B -ntp   # batch mode, sem barra de progresso de download
 
 jobs:
   build:
+    name: Build + unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: 25
           distribution: temurin
+          java-version: '25'
           cache: maven
 
-      - name: Build
-        run: ./mvnw verify -B
+      - name: Build and unit tests
+        run: ./mvnw $MAVEN_ARGS clean verify
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: modules/*/target/surefire-reports/
+          retention-days: 7
+
+  integration:
+    name: Integration tests (Testcontainers)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Docker info
+        run: docker version
+
+      - name: Build and integration tests
+        run: ./mvnw $MAVEN_ARGS clean verify -DskipITs=false
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-test-reports
+          path: |
+            modules/*/target/surefire-reports/
+            modules/*/target/failsafe-reports/
+          retention-days: 7
