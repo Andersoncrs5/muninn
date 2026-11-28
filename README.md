@@ -1,99 +1,91 @@
-# cdc
+# Muninn
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+> In Norse mythology, Muninn ("memory") is one of Odin's two ravens. Every day it flies across the
+> world and returns to tell him what happened.
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+**Muninn is a Change Data Capture connector for PostgreSQL, built from scratch.** It reads the
+write-ahead log through the logical replication protocol, decodes `pgoutput` messages by hand,
+and materializes read models in a separate database, with exact resumption by LSN and idempotent
+application.
 
-## Running the application in dev mode
+No Debezium. No Kafka Connect. No ready-made CDC framework. Decoding the replication stream is the
+point of the project.
 
-You can run your application in dev mode that enables live coding using:
+---
 
-```shell script
-./mvnw quarkus:dev
+## The problem
+
+A screen like "my orders" needs the customer name, the order total, the number of items and the
+payment status. Against a normalized schema, that is a four-table join with `SUM` and `COUNT` on
+every read, running on the same database that receives the writes.
+
+Muninn keeps a denormalized `read.order_summary` table (one row per order, already computed) and a
+`read.customer_metrics` aggregate in a separate database, updated from the WAL as changes commit.
+Reads become a single-row lookup that never touches the source.
+
+The hard part is not reading the WAL. It is **proving** that the projections stay correct when the
+process crashes mid-transaction, the network drops, an event arrives twice, or the schema changes
+while the stream is running.
+
+---
+
+## Status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Infrastructure, replication slot, raw stream | ✅ Done |
+| 1 | `pgoutput` decoder, validated against `test_decoding` | 📋 Next |
+| 2 | Transaction buffering, idempotent application | 📋 |
+| 3 | Exact resumption by LSN, graceful shutdown | 📋 |
+| 4 | Consistent initial snapshot | 📋 |
+| 5 | Reconnection, dead letters, schema evolution | 📋 |
+| 6 | Parallel application with per-key ordering | 📋 |
+| 7 | Reconciliation job | 📋 |
+
+---
+
+## Architecture
+
+```
+Source PostgreSQL ──WAL──► pgoutput ──► replication slot
+                                            │  push stream
+                                            ▼
+              ┌───────────────────────── Muninn ─────────────────────────┐
+              │ ReplicationLoop ─► Decoder ─► TransactionBuffer          │
+              │ (dedicated thread)            (emit on COMMIT only)      │
+              │                                     │                    │
+              │                     ONE sink transaction:                │
+              │                     projections + confirmed offset       │
+              │                                     │                    │
+              │ LSN feedback ◄──── only after the sink commit            │
+              └─────────────────────────────────────┬────────────────────┘
+                                                    ▼
+                                          Sink PostgreSQL (read, cdc)
 ```
 
-> **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8080/q/dev/>.
+Modular monolith with hexagonal boundaries. The domain modules are plain Java; Quarkus is used
+only in adapters and in the application module.
 
-## Packaging and running the application
+Details: [`docs/architecture.md`](docs/architecture.md).
 
-The application can be packaged using:
+---
 
-```shell script
-./mvnw package
-```
-
-It produces the `quarkus-run.jar` file in the `target/quarkus-app/` directory.
-Be aware that it’s not an _über-jar_ as the dependencies are copied into the `target/quarkus-app/lib/` directory.
-
-The application is now runnable using `java -jar target/quarkus-app/quarkus-run.jar`.
-
-If you want to build an _über-jar_, execute the following command:
-
-```shell script
-./mvnw package -Dquarkus.package.jar.type=uber-jar
-```
-
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
-
-## Creating a native executable
-
-You can create a native executable using:
-
-```shell script
-./mvnw package -Dnative
-```
-
-Or, if you don't have GraalVM installed, you can run the native executable build in a container using:
-
-```shell script
-./mvnw package -Dnative -Dquarkus.native.container-build=true
-```
-
-You can then execute your native executable with: `./target/cdc-0.0.1-runner`
-
-If you want to learn more about building native executables, please consult <https://quarkus.io/guides/maven-tooling>.
-
-## Related Guides
-
-- REST ([guide](https://quarkus.io/guides/rest)): Build RESTful web services and APIs using Jakarta REST (formerly JAX-RS)
-- Flyway ([guide](https://quarkus.io/guides/flyway)): Handle your database schema migrations
-- SmallRye Fault Tolerance ([guide](https://quarkus.io/guides/smallrye-fault-tolerance)): Build fault-tolerant network services
-- Scheduler ([guide](https://quarkus.io/guides/scheduler)): Schedule recurring tasks and periodic jobs using cron expressions or fixed intervals
-- Logging JSON ([guide](https://quarkus.io/guides/logging#json-logging)): Add JSON formatter for console logging
-- SmallRye Health ([guide](https://quarkus.io/guides/smallrye-health)): Monitor service health
-- Container Image Jib ([guide](https://quarkus.io/guides/container-image#jib)): Build container images of your application using Jib
-- JDBC Driver - PostgreSQL ([guide](https://quarkus.io/guides/datasource)): Connect to the PostgreSQL database via JDBC
-- Micrometer Registry Prometheus ([guide](https://quarkus.io/guides/telemetry-micrometer)): Enable Prometheus support for Micrometer
-- Hibernate Validator ([guide](https://quarkus.io/guides/validation)): Bean validation using Hibernate Validator and Jakarta Validation annotations
-- SmallRye OpenAPI ([guide](https://quarkus.io/guides/openapi-swaggerui)): Generate OpenAPI schemas and serve Swagger UI for REST API documentation
-- REST Jackson ([guide](https://quarkus.io/guides/rest#json-serialisation)): Jackson serialization support for Quarkus REST. This extension is not compatible with the quarkus-resteasy extension, or any of the extensions that depend on it
-- OpenTelemetry ([guide](https://quarkus.io/guides/opentelemetry)): Use OpenTelemetry to trace services
-- Agroal - DB connection pool ([guide](https://quarkus.io/guides/datasource)): JDBC Datasources and connection pooling
-
-## Provided Code
-
-### REST
-
-Easily start your REST Web Services
-
-[Related guide section...](https://quarkus.io/guides/getting-started-reactive#reactive-jax-rs-resources)
-
-### SmallRye Health
-
-Monitor your application's health using SmallRye Health
-
-[Related guide section...](https://quarkus.io/guides/smallrye-health)
-
-## Phase 0 demo: raw bytes from the WAL
+## Quick start
 
 **Requirements:** Docker with Compose v2.17+, JDK 25.
 
 ```bash
 make env     # creates .env from .env.example
 make up      # source (wal_level=logical) + sink PostgreSQL
-make check   # wal_level, publication, replicator role
-make dev     # runs the app in Quarkus dev mode
+make check   # verifies wal_level, publication and replicator role
+make dev     # runs Muninn in Quarkus dev mode
 ```
+
+`make help` lists every target.
+
+---
+
+## Phase 0 demo: raw bytes from the WAL
 
 On startup, Muninn creates the replication slot through the replication protocol (or reuses it)
 and starts streaming:
@@ -113,8 +105,8 @@ make psql-source
 INSERT INTO shop.customers (name, email) VALUES ('Ana Lima', 'ana@example.com');
 ```
 
-The app logs one hexdump per `pgoutput` message: `B` (Begin), `R` (Relation, only the first
-time the table appears in the session), `I` (Insert) and `C` (Commit):
+The app logs one hexdump per `pgoutput` message: `B` (Begin), `R` (Relation, only the first time
+the table appears in the session), `I` (Insert) and `C` (Commit):
 
 ```
 lsn=0/199BE28 tipo=I (Insert) bytes=115
@@ -155,10 +147,60 @@ Example output (values vary):
 
 - `lagBytes`: how far behind the connector is (`current - confirmed_flush_lsn`).
 - `retainedWalBytes`: how much WAL the slot prevents the source from recycling
-  (`current - restart_lsn`). This is the number that fills the source disk if the connector
-  stays down.
+  (`current - restart_lsn`). This is the number that fills the source disk if the connector stays
+  down.
 
-> In phase 0 the connector does not report LSN feedback yet, so the slot does not advance and
-> every restart replays from the same position. This is resolved in phase 3.
+> In phase 0 the connector does not report LSN feedback yet, so the slot does not advance and every
+> restart replays from the same position. This is resolved in phase 3.
 
 The same flow is verified automatically by `Phase0AcceptanceIT`.
+
+---
+
+## Guarantees
+
+_To be written as phases 2–6 land._ The target model is **at-least-once transport + idempotent
+application = effectively exactly-once effect on the projections**, with ordering guaranteed **per
+key**, not globally. See [`docs/GUARANTEES.md`](docs/GUARANTEES.md).
+
+---
+
+## Benchmarks
+
+_Not measured yet._ Every number in this section will come with the exact command that reproduces
+it. Planned measurements:
+
+- events per second by apply batch size (1, 10, 100, 1000)
+- lag under a write burst and lag recovery time
+- effect of 1, 2, 4 and 8 parallel workers
+- WAL bytes per `UPDATE` with `REPLICA IDENTITY FULL` vs `DEFAULT`
+
+---
+
+## Testing
+
+```bash
+make build   # unit tests (*Test)
+make it      # unit + integration tests with Testcontainers (*IT), requires Docker
+```
+
+Integration tests run against `postgres:16-alpine` with `wal_level=logical`, the same image and
+flags as the local environment.
+
+---
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | Modules, ports, runtime model, LSN semantics |
+| [`docs/GUARANTEES.md`](docs/GUARANTEES.md) | Delivery model, ordering scope, failure modes |
+| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | What the project does not solve, and why |
+| [`docs/adr/`](docs/adr/) | Architecture Decision Records |
+
+---
+
+## Tech stack
+
+Java 25 · Quarkus 4 · pgjdbc replication API · PostgreSQL 16 (`pgoutput`) · Flyway ·
+Micrometer + Prometheus · OpenTelemetry · Testcontainers + Toxiproxy · Docker Compose
